@@ -64,6 +64,8 @@ button:focus-visible{outline:5px solid var(--gold);outline-offset:3px}
 .curtain b{font-size:54px;line-height:1}
 .curtain small{font-size:19px;font-weight:700;opacity:.8}
 .yt.open .curtain{display:none}
+.yt.tap .curtain{pointer-events:none}.mid .yt.tap iframe,.mid .yt.tap #yt{pointer-events:auto!important}.yt.tap{animation:tapp 1s ease-in-out infinite;border-radius:50%}.yt.open.tap{border-radius:0}
+@keyframes tapp{50%{box-shadow:0 0 0 14px rgba(140,47,27,.55)}}
 .board{background:#fff;border-radius:34px;box-shadow:0 8px 20px rgba(0,0,0,.08);padding:26px 30px;display:flex;flex-direction:column;justify-content:center;gap:26px;min-width:0}
 .msg{font-size:44px;font-weight:900;color:var(--navy);text-align:center;line-height:1.25}
 .msg.go{color:var(--red);animation:pulse .6s 6 alternate}
@@ -215,30 +217,42 @@ function open(i){stop();cur=i;const s=SONGS[i];P=plan(s);st="idle";$("#home").cl
  $("#rA").style.setProperty("--w",w+"px");$("#rB").style.setProperty("--w",(w+10)+"px");
  $("#rA").innerHTML='<div class="lab">🎵 先聽這一段</div>'+dots(P.lead,"",T.a,P.split);
  $("#rB").innerHTML=`<div class="lab">🎤 換你接唱（${P.ans.length} 個字）</div>`+dots(P.ans,"q",T.b,P.asplit);
- $("#mid").classList.remove("big");$("#ytw").classList.remove("open");$("#yt").innerHTML="";
+ $("#mid").classList.remove("big");$("#ytw").classList.remove("open","tap");prep(s);
  say(P.tx?"按「▶ 播放」，看著歌詞一起唱":"按「▶ 播放」，先聽歌，圓點亮到哪、唱到哪");$("#tip").innerHTML=`每個圓點是<b>一個字</b>。音樂會停在紅色格子前面，請大家把 <b>${P.ans.length} 個字</b>接唱出來，再按「公布答案」，影片會打開放大，大家看著影片一起唱。`;
  btn()}
 function say(t,go){const m=$("#msg");m.textContent=t;m.classList.remove("go");if(go){void m.offsetWidth;m.classList.add("go")}}
 function btn(){$("#play").classList.toggle("playing",st==="playing"||st==="reveal"||st==="again");$("#bPlay").textContent=st==="playing"||st==="reveal"||st==="again"?"⏹ 停止":(st==="idle"?"▶ 播放":"↻ 重新播放");$("#bRev").disabled=!(st==="wait");$("#bAgain").disabled=!(st==="done");$("#bPrev").disabled=cur===0;$("#bNext").disabled=cur===SONGS.length-1}
 // ---- YouTube ----
-let ytReady=null,yp=null,tm=0;
+let ytReady=null,yp=null,ypId="",ypOK=0,pend=null,tapGo=null,wd=0,tm=0;
+setTimeout(()=>api().catch(()=>{}),300);
 function api(){return ytReady||(ytReady=new Promise((res,rej)=>{window.onYouTubeIframeAPIReady=()=>res();const t=document.createElement("script");t.src="https://www.youtube.com/iframe_api";t.onerror=()=>{ytReady=null;rej()};document.head.appendChild(t)}))}
-function stop(){clearInterval(tm);if(yp){try{yp.destroy()}catch(e){}yp=null}document.querySelectorAll(".d.on").forEach(x=>x.classList.remove("on"));if(st==="playing"||st==="again"||st==="reveal")st=st==="playing"?"idle":"done"}
+function kill(){clearInterval(tm);clearTimeout(wd);pend=tapGo=null;if(yp){try{yp.destroy()}catch(e){}}yp=null;ypOK=0;ypId="";$("#yt").innerHTML="";$("#ytw").classList.remove("tap")}
+function fail(){kill();st="idle";say("這支影片放不出來，請換下一首");btn()}
+function prep(s){if(yp&&ypId===s.yt)return;kill();ypId=s.yt;api().then(()=>{if(ypId!==s.yt||yp)return;$("#yt").innerHTML="<div></div>";
+ yp=new YT.Player($("#yt").firstChild,{videoId:s.yt,width:"100%",height:"100%",playerVars:{controls:0,rel:0,playsinline:1,disablekb:1},events:{
+  onReady:()=>{ypOK=1;if(pend){const g=pend;pend=null;g()}},
+  onStateChange:e=>{if(!tapGo)return;if(e.data===1){const g=tapGo;tapGo=null;$("#ytw").classList.remove("tap");g()}else if(e.data===2){try{yp.unMute();yp.playVideo()}catch(_){}}},
+  onError:fail}})}).catch(()=>{ypId=""})}
+function stop(){clearInterval(tm);clearTimeout(wd);pend=tapGo=null;$("#ytw").classList.remove("tap");if(yp&&ypOK){try{yp.pauseVideo()}catch(e){}}document.querySelectorAll(".d.on").forEach(x=>x.classList.remove("on"));if(st==="playing"||st==="again"||st==="reveal")st=st==="playing"?"idle":"done"}
 function light(t,mode){const A=[...document.querySelectorAll("#rA .d")],B=[...document.querySelectorAll("#rB .d")];
  A.forEach((x,i)=>{const c=P.lead[i],nx=i+1<P.lead.length?P.lead[i+1]:P.ans[0];x.classList.toggle("on",t>=c&&t<nx);x.classList.toggle("sung",t>=nx)});
  if(mode!=="lead")B.forEach((x,i)=>{const c=P.ans[i],nx=i+1<P.ans.length?P.ans[i+1]:P.t1;x.classList.toggle("on",t>=c&&t<nx);x.classList.toggle("sung",t>=nx)});
  if(P.ext.length&&mode!=="lead"){const on=t>=P.t1-0.4;$("#rC").style.display=on?"":"none";$("#rA").style.display=on?"none":"";
   document.querySelectorAll("#rC .d").forEach((x,i)=>{const c=P.ext[i],nx=i+1<P.ext.length?P.ext[i+1]:P.tEnd;x.classList.toggle("on",t>=c&&t<nx);x.classList.toggle("sung",t>=nx)})}}
-async function run(from,mode){const s=SONGS[cur];clearInterval(tm);
- try{await api()}catch(e){say("影片載入不了，請檢查網路");st="idle";btn();return}
- const tick=()=>{if(!yp||!yp.getCurrentTime)return;const t=yp.getCurrentTime();light(t,mode);
+function run(from,mode){const s=SONGS[cur];clearInterval(tm);clearTimeout(wd);pend=tapGo=null;
+ let sk=0,ok=0;const tick=()=>{if(!yp||!yp.getCurrentTime)return;const t=yp.getCurrentTime();if(!ok){if(Math.abs(t-from)<1.5||Date.now()-sk>2500)ok=1;else return}light(t,mode);
   if(mode==="lead"&&t>=P.cover&&$("#ytw").classList.contains("open")){$("#ytw").classList.remove("open");$("#mid").classList.remove("big");say("🙈 影片遮起來了，繼續唱，準備接唱！")}
   if(mode==="lead"&&t>=P.tb-0.12){yp.pauseVideo();clearInterval(tm);st="wait";document.querySelectorAll("#rB .d").forEach(x=>x.classList.add("wait"));say(`🎤 音樂停了！大家接唱 ${P.ans.length} 個字！`,true);btn()}
   else if(mode!=="lead"&&t>=P.t1&&t<P.tEnd&&!tick.m){tick.m=1;say(P.tx?"🎵 繼續唱下去，看著歌詞一起唱！":"🎵 繼續唱下去，看著影片一起唱！")}
   else if(mode!=="lead"&&t>=P.tEnd){yp.pauseVideo();clearInterval(tm);document.querySelectorAll(".d.on").forEach(x=>x.classList.remove("on"));st="done";done[s.yt+lv]=1;SS("relay.done",done);say(mode==="again"?"👏 唱得真好！要不要再來一次？":"👏 唱完了！按「一起再唱一遍」大家從頭跟著唱",true);btn()}};
- if(yp&&yp.seekTo){yp.seekTo(from,true);yp.playVideo();tm=setInterval(tick,60);return}
- $("#yt").innerHTML="<div></div>";
- yp=new YT.Player($("#yt").firstChild,{videoId:s.yt,width:"100%",height:"100%",playerVars:{start:Math.floor(from),autoplay:1,controls:0,rel:0,playsinline:1,disablekb:1},events:{onReady:e=>{e.target.seekTo(from,true);e.target.playVideo();tm=setInterval(tick,60)},onError:()=>{stop();st="idle";say("這支影片放不出來，請換下一首");btn()}}})}
+ const msg=$("#msg").textContent;
+ const snd=()=>{try{yp.unMute();yp.setVolume(100)}catch(e){}};
+ const chk=()=>{if(!yp||!yp.getPlayerState)return;const ps=yp.getPlayerState();if(ps===3){wd=setTimeout(chk,1500);return}
+  if(ps===1&&!yp.isMuted())return;
+  tapGo=()=>{snd();sk=Date.now();ok=0;yp.seekTo(from,true);say(msg)};$("#ytw").classList.add("tap");say(P.tx||mode==="lead"?"🔊 沒有聲音？請點一下右邊的唱片":"🔊 沒有聲音？請點一下影片",true)};
+ const go=()=>{snd();sk=Date.now();ok=0;yp.seekTo(from,true);yp.playVideo();clearInterval(tm);tm=setInterval(tick,60);clearTimeout(wd);wd=setTimeout(chk,2500)};
+ if(yp&&ypOK){go();return}
+ pend=go;prep(s);api().catch(()=>{pend=null;say("影片載入不了，請檢查網路");st="idle";btn()})}
 $("#bPlay").onclick=()=>{if(st==="playing"||st==="reveal"||st==="again"){stop();st="idle";open(cur);return}open(cur);st="playing";btn();if(P.tx)say("🎵 看著歌詞一起唱！唱到紅色底線就換你接");else say("🎵 先聽歌，圓點亮到哪、唱到哪；到紅色格子換你接");run(P.t0,"lead")};
 $("#bRev").onclick=()=>{if(st!=="wait")return;st="reveal";btn();if(!P.tx)$("#mid").classList.add("big");$("#ytw").classList.add("open");document.querySelectorAll("#rB .d").forEach(x=>{x.classList.remove("wait");x.classList.add("open");if(x.dataset.c)x.textContent=x.dataset.c;else x.textContent=""});say("📢 答案來了，聽原唱怎麼唱！");run(Math.max(P.t0,P.tb-0.3),"reveal")};
 $("#bAgain").onclick=()=>{if(st!=="done")return;st="again";btn();if(!P.tx)$("#mid").classList.add("big");$("#ytw").classList.add("open");document.querySelectorAll(".d").forEach(x=>x.classList.remove("sung"));say(P.tx?"🎤 一起唱！字亮到哪、唱到哪":"🎤 一起唱！圓點亮到哪、唱到哪");run(P.t0,"again")};
